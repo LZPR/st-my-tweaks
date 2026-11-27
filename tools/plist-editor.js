@@ -784,6 +784,7 @@ export const plistEditor = {
         const rowsLabel = element('label', '编辑框上限行数 ');
         const limit = element('input');
         limit.type = 'number';
+        limit.className = 'text_pole';
         limit.min = '1';
         limit.value = String(maxRows(config));
         limit.addEventListener('change', () => {
@@ -792,7 +793,7 @@ export const plistEditor = {
             limit.value = String(maxRows(config));
         });
         rowsLabel.append(limit);
-        const quoteLabel = element('label');
+        const quoteLabel = box('checkbox_label', 'label');
         const quotes = element('input');
         quotes.type = 'checkbox';
         quotes.checked = config.hideQuotes === true;
@@ -805,7 +806,7 @@ export const plistEditor = {
         automatic.type = 'checkbox';
         automatic.checked = config.usePrefix !== false;
         automatic.addEventListener('change', () => { config.usePrefix = automatic.checked; });
-        const automaticLabel = element('label');
+        const automaticLabel = box('checkbox_label', 'label');
         automaticLabel.append(automatic, ' 新增属性时自动添加前缀');
         prefixSettings.append(automaticLabel);
         const prefixFields = [];
