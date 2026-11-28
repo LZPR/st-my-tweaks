@@ -418,7 +418,6 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
         if (!sorting && !readers[picker.selectedIndex].finish()) return;
         setSorting(!sorting);
     });
-    organize.setAttribute('aria-pressed', 'false');
     const newBlock = iconButton('新增片段', 'block', () => {
         addBlock([]);
         record();
@@ -676,11 +675,18 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
         if (on && !findBar.hidden) toggleFind(false);
         findButton.hidden = on;
         sorting = on;
-        organize.setAttribute('aria-pressed', String(on));
+        navigation.hidden = on;
+        const cancel = panel.closest('dialog')?.querySelector('.popup-button-cancel');
+        if (cancel) cancel.textContent = on ? '退出排序' : '取消';
         sections.hidden = pickerBox.hidden = newBlock.hidden = deleteBlock.hidden = foldAll.hidden = on;
         sortPanel.hidden = !on;
-        if (on) paintSort();
-        else sortPanel.replaceChildren();
+        if (on) {
+            paintSort();
+            cancel?.focus({ preventScroll: true });
+        } else {
+            sortPanel.replaceChildren();
+            organize.focus({ preventScroll: true });
+        }
     }
     panel.addEventListener('keydown', event => {
         if (selection.active) {
@@ -739,6 +745,10 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
     const result = await context.callGenericPopup(panel, context.POPUP_TYPE.CONFIRM, '', {
         okButton: '保存', cancelButton: '取消', leftAlign: true, allowVerticalScrolling: true,
         onClosing(popup) {
+            if (popup.result !== context.POPUP_RESULT.AFFIRMATIVE && sorting) {
+                setSorting(false);
+                return false;
+            }
             if (popup.result !== context.POPUP_RESULT.AFFIRMATIVE) return true;
             if (selection.active) selection.exit();
             if (!writable()) {
