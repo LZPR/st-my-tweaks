@@ -111,12 +111,18 @@ export function sortView(blocks, display, move, unquote, sectionIndex) {
         select(null);
         if (hit && moveItem(blocks, source, hit.target)) move(blocks, hit.target.block);
     }
-    function hover() {
+    function hover(scrolled = false) {
         const { x, y } = pointer;
+        if (!scrolled && x === pointer.lastX && y === pointer.lastY) return pointer.hit;
+        pointer.lastX = x;
+        pointer.lastY = y;
         const el = document.elementFromPoint(x, y);
         if (pointer.slot.contains(el)) return pointer.hit;
         const hit = destination(el, x, y);
-        if (!hit) return;
+        if (!hit) {
+            pointer.hit = undefined;
+            return;
+        }
         const isRow = positions.get(selected).item === undefined;
         const anchor = isRow ? hit.node.closest('.pl-sort-row') ?? hit.node : hit.node;
         let parent = anchor.parentElement;
@@ -146,11 +152,12 @@ export function sortView(blocks, display, move, unquote, sectionIndex) {
         for (let el = view.parentElement; el; el = el.parentElement) {
             if (el.scrollHeight <= el.clientHeight || !/auto|scroll/.test(getComputedStyle(el).overflowY)) continue;
             const rect = el.getBoundingClientRect();
+            const previous = el.scrollTop;
             if (pointer.y < rect.top + 36) el.scrollTop -= 12;
             if (pointer.y > rect.bottom - 36) el.scrollTop += 12;
+            if (el.scrollTop !== previous) hover(true);
             break;
         }
-        hover();
         frame = requestAnimationFrame(scroll);
     }
     view.addEventListener('pointerdown', event => {
