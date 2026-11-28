@@ -726,11 +726,6 @@ dialog:has(.st-plist[data-window-size="100"]) { --pl-size: 100; }
 }
 .st-plist .pl-sort .pl-sort-end { cursor: pointer; font-size: .82em; border-style: dashed; }
 .st-plist .pl-sort-key::before { content: '⠿'; margin-inline-end: .4em; opacity: .65; }
-.st-plist .pl-sort [data-drop="inside"] { outline: 2px solid var(--pl-accent); }
-.st-plist .pl-sort-item[data-drop="before"] { box-shadow: -3px 0 var(--pl-accent); }
-.st-plist .pl-sort-item[data-drop="after"] { box-shadow: 3px 0 var(--pl-accent); }
-.st-plist .pl-sort-key[data-drop="before"] { box-shadow: 0 -3px var(--pl-accent); }
-.st-plist .pl-sort-key[data-drop="after"] { box-shadow: 0 3px var(--pl-accent); }
 @container (max-width: 29em) {
     .st-plist .pl-sort-row { grid-template-columns: minmax(0, 1fr); }
 }
@@ -1649,6 +1644,8 @@ dialog.stmt-rp[open] { display: flex; flex-direction: column; }
 .st-plist .pl-key > textarea, .st-plist .pl-drawer textarea { overflow-y: auto; }
 .st-plist .pl-drawer textarea { field-sizing: content; height: auto; line-height: 1.4; resize: none; }
 .st-plist .pl-sort .pl-drag-folded .pl-sort-values { display: none; }
+.st-plist .pl-sort .pl-sort-drag-source { position: absolute; visibility: hidden; pointer-events: none; }
+.st-plist .pl-sort-slot { max-width: 100%; background: var(--pl-surface); border-radius: 5px; }
 .st-plist .pl-sort .pl-drag-preview {
     position: fixed;
     inset: 0 auto auto 0;

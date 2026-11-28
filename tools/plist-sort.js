@@ -32,7 +32,7 @@ export function moveItem(blocks, source, target) {
 export function sortView(blocks, display, move, unquote, sectionIndex) {
     const view = document.createElement('div');
     view.className = 'pl-sort';
-    let selected, pointer, marker, frame;
+    let selected, pointer, frame;
     const positions = new WeakMap();
     function control(label, position, kind, parent) {
         const el = document.createElement('button');
@@ -79,8 +79,6 @@ export function sortView(blocks, display, move, unquote, sectionIndex) {
     function select(el) {
         selected?.classList.remove('pl-picked');
         selected = el;
-        marker?.removeAttribute('data-drop');
-        marker = undefined;
         el?.classList.add('pl-picked');
     }
     function destination(el, x, y) {
@@ -99,7 +97,11 @@ export function sortView(blocks, display, move, unquote, sectionIndex) {
             side = y > rect.top + rect.height / 2 ? 'after' : 'before';
             if (side === 'after') target.row++;
         } else if (target.item !== undefined) {
-            side = x > rect.left + rect.width / 2 ? 'after' : 'before';
+            const neighbors = Array.from(node.parentElement.children).filter(el =>
+                el !== node && el !== selected && el.matches('.pl-sort-item, .pl-sort-slot') && el.offsetHeight);
+            const horizontal = neighbors.some(el => Math.abs(el.offsetTop - node.offsetTop) < 2);
+            const after = horizontal ? x > rect.left + rect.width / 2 : y > rect.top + rect.height / 2;
+            side = after ? 'after' : 'before';
             if (side === 'after') target.item++;
         }
         return { node, target, side };
@@ -111,10 +113,32 @@ export function sortView(blocks, display, move, unquote, sectionIndex) {
     }
     function hover() {
         const { x, y } = pointer;
-        const hit = destination(document.elementFromPoint(x, y), x, y);
-        marker?.removeAttribute('data-drop');
-        marker = hit?.node;
-        if (marker) marker.dataset.drop = hit.side;
+        const el = document.elementFromPoint(x, y);
+        if (pointer.slot.contains(el)) return pointer.hit;
+        const hit = destination(el, x, y);
+        if (!hit) return;
+        const isRow = positions.get(selected).item === undefined;
+        const anchor = isRow ? hit.node.closest('.pl-sort-row') ?? hit.node : hit.node;
+        let parent = anchor.parentElement;
+        let before = hit.side === 'after' ? anchor.nextElementSibling : anchor;
+        if (!isRow && hit.target.item === undefined) {
+            parent = anchor.closest('.pl-sort-row').querySelector('.pl-sort-values');
+            before = parent.querySelector('.pl-sort-count');
+        }
+        pointer.hit = hit;
+        if (before === pointer.slot || (parent === pointer.slot.parentElement && before === pointer.slot.nextElementSibling)) return hit;
+        const cards = Array.from(view.querySelectorAll(isRow ? '.pl-sort-row' : '.pl-sort-item'))
+            .filter(card => card.offsetHeight && !card.classList.contains('pl-drag-preview'));
+        const old = cards.map(card => card.getBoundingClientRect());
+        parent.insertBefore(pointer.slot, before);
+        cards.forEach((card, i) => {
+            card.getAnimations().forEach(animation => animation.cancel());
+            const rect = card.getBoundingClientRect();
+            const dx = old[i].left - rect.left, dy = old[i].top - rect.top;
+            if ((dx || dy) && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+                card.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }],
+                    { duration: 150, easing: 'ease-out' });
+        });
         return hit;
     }
     function scroll() {
@@ -151,6 +175,14 @@ export function sortView(blocks, display, move, unquote, sectionIndex) {
             view.append(pointer.ghost);
             if (positions.get(pointer.el).item === undefined)
                 pointer.el.parentElement.classList.add('pl-drag-folded');
+            pointer.source = positions.get(pointer.el).item === undefined ? pointer.el.parentElement : pointer.el;
+            pointer.slot = document.createElement('div');
+            pointer.slot.className = 'pl-sort-slot';
+            const bounds = pointer.source.getBoundingClientRect();
+            pointer.slot.style.height = bounds.height + 'px';
+            if (pointer.source === pointer.el) pointer.slot.style.width = bounds.width + 'px';
+            pointer.source.before(pointer.slot);
+            pointer.source.classList.add('pl-sort-drag-source');
             frame = requestAnimationFrame(scroll);
         }
         pointer.x = event.clientX;
@@ -163,12 +195,16 @@ export function sortView(blocks, display, move, unquote, sectionIndex) {
         if (!pointer || pointer.id !== event.pointerId) return;
         if (pointer.dragging) {
             skipClick = true;
-            drop(destination(document.elementFromPoint(event.clientX, event.clientY), event.clientX, event.clientY));
+            pointer.x = event.clientX;
+            pointer.y = event.clientY;
+            drop(hover());
             setTimeout(() => { skipClick = false; }, 0);
         }
         endDrag();
     });
     function endDrag() {
+        pointer?.source?.classList.remove('pl-sort-drag-source');
+        pointer?.slot?.remove();
         pointer?.ghost?.remove();
         pointer?.el.parentElement?.classList.remove('pl-drag-folded');
         pointer = undefined;
