@@ -339,6 +339,13 @@ dialog:has(.st-plist[data-window-size="100"]) { --pl-size: 100; }
     gap: .45em;
 }
 
+.st-plist .pl-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    display: flow-root;
+    background: linear-gradient(var(--SmartThemeBlurTintColor, transparent), var(--SmartThemeBlurTintColor, transparent)), Canvas;
+}
 .st-plist .pl-heading {
     justify-content: space-between;
     flex-wrap: wrap;

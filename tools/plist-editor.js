@@ -455,7 +455,9 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
     const historyButtons = box('pl-history');
     historyButtons.append(undo, redo);
     heading.append(title, historyButtons);
-    panel.append(heading, navigation);
+    const toolbar = box('pl-toolbar');
+    toolbar.append(heading, navigation);
+    panel.append(toolbar);
     const sections = element('div');
     sections.addEventListener('click', event => {
         if (event.target.closest('.pl-name-cell [aria-expanded]')) updateFoldButton();
@@ -469,7 +471,7 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
     const matchCount = element('small');
     matchCount.setAttribute('role', 'status');
     findBar.append(query, matchCount, iconButton('关闭查找', 'close', () => toggleFind(false)));
-    panel.append(findBar);
+    toolbar.append(findBar);
     let highlightedSection;
     function refreshFind() {
         const current = sections.children[picker.selectedIndex];
