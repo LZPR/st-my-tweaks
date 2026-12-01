@@ -1,4 +1,5 @@
 import { filterOptions } from './name-library.js';
+import { createNameBrowser } from './name-browser.js';
 
 const labels = { gender: '性别', style: '风格', length: '姓名字数', surname: '姓氏' };
 
@@ -45,6 +46,7 @@ function resetButton(text, label, action) {
 
 export async function editFilters(context, library, filters) {
     const content = element('div', 'st-name-filters');
+    const form = element('div');
     const header = element('header', 'nf-header');
     const title = element('h3', '', '随机取名条件');
     const help = element('p', 'nf-muted', '每项可多选，姓名字数包含姓氏。');
@@ -53,8 +55,22 @@ export async function editFilters(context, library, filters) {
     const refreshAll = () => resetAll.disabled = Object.values(filters).every(values => !values.length);
     const titleRow = element('div', 'nf-title-row');
     titleRow.append(title, resetAll);
-    header.append(titleRow, help);
-    content.append(header);
+    const browse = element('button', 'nf-option nf-browse', '浏览全部姓名');
+    browse.type = 'button';
+    let pickedName;
+    browse.onclick = () => {
+        const page = createNameBrowser(library, name => {
+            pickedName = name;
+            void popup.completeAffirmative();
+        }, () => {
+            content.replaceChildren(form);
+            browse.focus();
+        });
+        content.replaceChildren(page);
+        page.querySelector('h3').focus();
+    };
+    header.append(titleRow, help, browse);
+    form.append(header);
     for (const [key, values] of Object.entries(filterOptions(library))) {
         const section = element('section', 'nf-section');
         const heading = element('div', 'nf-heading');
@@ -92,10 +108,12 @@ export async function editFilters(context, library, filters) {
             grid.append(button);
         }
         section.append(heading, picker?.details ?? grid);
-        content.append(section);
+        form.append(section);
     }
-    const result = await context.callGenericPopup(content, context.POPUP_TYPE.CONFIRM, '', {
+    content.append(form);
+    const popup = new context.Popup(content, context.POPUP_TYPE.CONFIRM, '', {
         okButton: '保存条件', cancelButton: '取消', leftAlign: true, allowVerticalScrolling: true,
     });
-    return result === context.POPUP_RESULT.AFFIRMATIVE;
+    const result = await popup.show();
+    return { name: pickedName, saveFilters: !pickedName && result === context.POPUP_RESULT.AFFIRMATIVE };
 }

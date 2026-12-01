@@ -306,6 +306,36 @@
 .st-name-filters .nf-surnames input { margin: .5em 0; width: 100%; }
 .st-name-filters .nf-surnames .nf-options { max-height: 10em; overflow-y: auto; padding: 3px; }
 .st-name-filters [hidden] { display: none; }
+.st-name-filters .nf-browse { margin-top: .6em; }
+.popup:has(.st-name-filters .nf-browser) .popup-controls { display: none; }
+.nf-browser > input { margin: .7em 0; width: 100%; }
+.nf-directory {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .65em;
+    height: min(54dvh, 28em);
+}
+.nf-results, .nf-directory nav { overflow-y: auto; overscroll-behavior: contain; }
+.nf-results { padding: 0 .25em .2em; }
+.nf-results section + section { margin-top: .75em; }
+.nf-results h4 { border-bottom: 1px solid var(--nf-line); padding-bottom: .25em; margin-bottom: .4em; }
+.nf-directory nav {
+    display: grid;
+    grid-template-columns: repeat(2, 1.7em);
+    align-content: start;
+    gap: .18em;
+    border-inline-start: 1px solid var(--nf-line);
+    padding-inline-start: .35em;
+}
+.nf-directory nav button {
+    background: var(--nf-tint);
+    color: inherit;
+    border: 1px solid transparent;
+    border-radius: .35em;
+    font: inherit;
+    padding: .2em 0;
+    cursor: pointer;
+}
 dialog:has(.st-plist[data-window-size]) {
     --pl-size: 95;
     box-sizing: border-box;

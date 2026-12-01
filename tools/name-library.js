@@ -56,6 +56,8 @@ const splitNames = value => value.split(/[\s,，、]+/u).filter(Boolean);
 export function parseLibrary(source) {
     const surnames = new Set();
     const surnameSamples = [];
+    const entries = [];
+    const unpaired = new Set();
     const groups = [];
     for (const [index, line] of source.split(/\r?\n/).entries()) {
         if (!line.trim()) continue;
@@ -64,10 +66,14 @@ export function parseLibrary(source) {
             splitNames(second).forEach(name => surnames.add(name));
         } else if (['男', '女'].includes(first) && second && third && !extra.length && splitNames(third).length) {
             const names = splitNames(third).map(entry => {
-                if (!entry.includes('·')) return entry;
+                if (!entry.includes('·')) {
+                    unpaired.add(entry);
+                    return entry;
+                }
                 const [surname, name, ...rest] = entry.split('·');
                 if (!surname || !name || rest.length) throw new Error(`第 ${index + 1} 行的「${entry}」应写成「姓·名」。`);
                 surnameSamples.push(surname);
+                entries.push({ surname, name });
                 return name;
             });
             groups.push({ gender: first, style: second, names });
@@ -90,7 +96,7 @@ export function parseLibrary(source) {
     const surnameSizes = wordLengths(samples);
     const givenSizes = wordLengths(groups.flatMap(group => group.names));
     const fullLengths = [...new Set(surnameSizes.flatMap(size => givenSizes.map(n => size + n)))].sort((a, b) => a - b);
-    return { surnames: [...new Set(samples)], surnameSamples: samples, groups, lengths, fullLengths };
+    return { surnames: [...new Set(samples)], surnameSamples: samples, groups, lengths, fullLengths, entries, unpaired };
 }
 
 export function filterOptions(library) {

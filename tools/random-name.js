@@ -51,11 +51,20 @@ export const randomName = {
             if (focused) field.focus({ preventScroll: true });
 
             const editable = () => field.isConnected && !field.disabled && !field.readOnly;
+            function applyName(name) {
+                field.value = name;
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+                field.dispatchEvent(new Event('change', { bubbles: true }));
+                field.focus({ preventScroll: true });
+            }
             async function configure() {
                 if (!editable()) return;
                 const library = currentLibrary();
                 const filters = normalizeFilters(getConfig().filters, library);
-                if (await editFilters(context, library, filters) && active) updateConfig({ filters });
+                const result = await editFilters(context, library, filters);
+                if (!active) return;
+                if (result.saveFilters) updateConfig({ filters });
+                if (result.name && editable()) applyName(result.name);
             }
             let held = false;
             const cancelTimer = () => clearTimeout(timer);
@@ -86,10 +95,7 @@ export const randomName = {
                     void context.callGenericPopup('没有符合当前条件的名字。请长按取名按钮调整条件。', context.POPUP_TYPE.TEXT);
                     return;
                 }
-                field.value = name;
-                field.dispatchEvent(new Event('input', { bubbles: true }));
-                field.dispatchEvent(new Event('change', { bubbles: true }));
-                field.focus({ preventScroll: true });
+                applyName(name);
             });
         }
 
