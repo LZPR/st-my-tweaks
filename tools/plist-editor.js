@@ -541,6 +541,17 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
     const hint = element('p', '拖动属性或参数可跨组排序。也可先点选一项，再点选插入位置。');
     hint.className = 'pl-sort-hint';
     let sorting = false;
+    let sortHistory = [];
+    let sortPosition = 0;
+    const sortBar = box('st-plist-batch');
+    sortBar.hidden = true;
+    sortBar.setAttribute('role', 'toolbar');
+    sortBar.setAttribute('aria-label', '排序操作');
+    const sortLabel = element('strong');
+    const abandonSort = iconButton('放弃排序', 'close', () => setSorting(false));
+    const saveSort = iconButton('保存排序', 'done', applySort);
+    for (const button of [abandonSort, saveSort]) button.append(button.title);
+    sortBar.append(sortLabel, abandonSort, saveSort);
     const readers = [];
     const batch = box('st-plist-batch');
     batch.setAttribute('role', 'toolbar');
@@ -656,8 +667,8 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
     let position = -1;
     function updateHeader() {
         updateFoldButton();
-        undo.disabled = position <= 0;
-        redo.disabled = position >= history.length - 1;
+        undo.disabled = sorting ? sortPosition === 0 : position <= 0;
+        redo.disabled = sorting ? sortPosition === sortHistory.length - 1 : position >= history.length - 1;
         total.textContent = '共 ' + readers.reduce((sum, section) => sum + section.count, 0) + ' 个属性';
     }
     function record(group, index = picker.selectedIndex) {
@@ -677,6 +688,14 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
         updateHeader();
     }
     function travel(direction) {
+        if (sorting) {
+            const next = sortPosition + direction;
+            if (next >= 0 && next < sortHistory.length) {
+                sortPosition = next;
+                paintSort();
+            }
+            return;
+        }
         const currentReader = readers[picker.selectedIndex];
         if (currentReader.snapshot().some(row => row.draft) && !currentReader.finish()) return;
         const next = position + direction;
@@ -685,9 +704,7 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
         position = next;
         const state = JSON.parse(history[position].state);
         const current = Math.min(index, state.rows.length - 1);
-        if (sorting && state.rows[current].some(row => row.draft)) setSorting(false);
         restore(state.rows, current, state.origins);
-        if (sorting) paintSort();
         updateHeader();
         const focusUndo = redo.disabled || (direction < 0 && !undo.disabled);
         (focusUndo ? undo : redo).focus();
@@ -704,28 +721,41 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
     }
     function paintSort() {
         const index = picker.selectedIndex;
-        sortPanel.replaceChildren(hint, sortView([readers[index].snapshot()], raw => hideQuotes ? unquote(raw) : raw, ([sorted]) => {
-            const section = sections.children[index];
-            section.replaceChildren();
-            readers[index] = buildReader(section, sorted, index, readers[index].origin);
-            record(undefined, index);
+        sortPanel.replaceChildren(hint, sortView([JSON.parse(sortHistory[sortPosition])], raw => hideQuotes ? unquote(raw) : raw, ([sorted]) => {
+            sortHistory.splice(sortPosition + 1);
+            sortHistory.push(JSON.stringify(sorted));
+            sortPosition++;
             paintSort();
         }, unquote, index));
+        updateHeader();
+    }
+    function applySort() {
+        const index = picker.selectedIndex;
+        if (sortHistory[sortPosition] !== sortHistory[0]) {
+            const section = sections.children[index];
+            section.replaceChildren();
+            readers[index] = buildReader(section, JSON.parse(sortHistory[sortPosition]), index, readers[index].origin);
+            record(undefined, index);
+        }
+        setSorting(false);
     }
     function setSorting(on) {
         if (on && !findBar.hidden) toggleFind(false);
-        findButton.hidden = on;
         sorting = on;
-        navigation.hidden = on;
-        const cancel = panel.closest('dialog')?.querySelector('.popup-button-cancel');
-        if (cancel) cancel.textContent = on ? '退出排序' : '取消';
-        sections.hidden = pickerBox.hidden = newBlock.hidden = deleteBlock.hidden = foldAll.hidden = on;
-        sortPanel.hidden = !on;
+        navigation.hidden = sections.hidden = on;
+        sortPanel.hidden = sortBar.hidden = !on;
         if (on) {
+            const index = picker.selectedIndex;
+            sortHistory = [JSON.stringify(readers[index].snapshot())];
+            sortPosition = 0;
+            sortLabel.textContent = '整理片段 ' + (index + 1);
+            panel.closest('dialog')?.querySelector('.popup-controls')?.before(sortBar);
             paintSort();
-            cancel?.focus({ preventScroll: true });
+            abandonSort.focus({ preventScroll: true });
         } else {
+            sortHistory = [];
             sortPanel.replaceChildren();
+            updateHeader();
             organize.focus({ preventScroll: true });
         }
     }
@@ -784,7 +814,7 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
     record();
     const body = box('pl-scroll-body');
     body.append(sections, sortPanel);
-    panel.append(body, batch);
+    panel.append(body, batch, sortBar);
     const writable = () => active() && editor.isConnected && source.isConnected &&
         ![editor, source].some(node => node.matches(':disabled, [readonly]')) &&
         original === editor.value && sourceValue === source.value;
@@ -793,8 +823,9 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
     const result = await context.callGenericPopup(panel, context.POPUP_TYPE.CONFIRM, '', {
         okButton: '保存', cancelButton: '取消', leftAlign: true, allowVerticalScrolling: true,
         onClosing(popup) {
-            if (popup.result !== context.POPUP_RESULT.AFFIRMATIVE && sorting) {
-                setSorting(false);
+            if (sorting) {
+                if (popup.result === context.POPUP_RESULT.AFFIRMATIVE) applySort();
+                else setSorting(false);
                 return false;
             }
             if (popup.result !== context.POPUP_RESULT.AFFIRMATIVE) {
@@ -807,7 +838,6 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
                 return false;
             }
             const drafts = blocks.map(() => []);
-            if (sorting) setSorting(false);
             for (const [i, { read }] of readers.entries()) {
                 show(i);
                 const draft = read();
