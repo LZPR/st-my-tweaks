@@ -106,6 +106,43 @@ export function sortView(blocks, display, move, unquote, sectionIndex) {
         }
         return { node, target, side };
     }
+    // Measure once before the preview reflows. Scroll changes the view origin, not the slots.
+    function measureItemTargets() {
+        const origin = view.getBoundingClientRect();
+        function bounds(el) {
+            const rect = el.getBoundingClientRect();
+            return { left: rect.left - origin.left, top: rect.top - origin.top,
+                right: rect.right - origin.left, bottom: rect.bottom - origin.top };
+        }
+        return Array.from(view.querySelectorAll('.pl-sort-row'), row => {
+            const values = row.querySelector('.pl-sort-values');
+            const lines = [];
+            for (const node of values.querySelectorAll('.pl-sort-item')) {
+                const card = { node, ...bounds(node) };
+                let line = lines.at(-1);
+                if (!line || Math.abs(line.top - card.top) > 1) {
+                    line = { top: card.top, bottom: card.bottom, cards: [] };
+                    lines.push(line);
+                }
+                line.bottom = Math.max(line.bottom, card.bottom);
+                line.cards.push(card);
+            }
+            return { ...bounds(row), values, lines };
+        });
+    }
+    function itemDestination(clientX, clientY) {
+        const origin = view.getBoundingClientRect();
+        const x = clientX - origin.left, y = clientY - origin.top;
+        const row = pointer.targets.find(row => x >= row.left && x <= row.right && y >= row.top && y <= row.bottom);
+        if (!row) return;
+        const line = row.lines.find((line, i) => y < (line.bottom + (row.lines[i + 1]?.top ?? line.bottom)) / 2);
+        if (!line) return { node: row.values, target: positions.get(row.values), side: 'inside' };
+        const card = line.cards.find(card => x < (card.left + card.right) / 2) ?? line.cards.at(-1);
+        const after = line.cards.length === 1 ? y > (line.top + line.bottom) / 2 : x >= (card.left + card.right) / 2;
+        const target = { ...positions.get(card.node) };
+        if (after) target.item++;
+        return { node: card.node, target, side: after ? 'after' : 'before' };
+    }
     function drop(hit) {
         const source = positions.get(selected);
         select(null);
@@ -117,8 +154,8 @@ export function sortView(blocks, display, move, unquote, sectionIndex) {
         pointer.lastX = x;
         pointer.lastY = y;
         const el = document.elementFromPoint(x, y);
-        if (pointer.slot.contains(el)) return pointer.hit;
-        const hit = destination(el, x, y);
+        if (!pointer.targets && pointer.slot.contains(el)) return pointer.hit;
+        const hit = pointer.targets ? (view.contains(el) && itemDestination(x, y)) : destination(el, x, y);
         if (!hit) {
             pointer.hit = undefined;
             return;
@@ -172,6 +209,7 @@ export function sortView(blocks, display, move, unquote, sectionIndex) {
             if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 5) return;
             select(pointer.el);
             pointer.dragging = true;
+            if (positions.get(pointer.el).item !== undefined) pointer.targets = measureItemTargets();
             const rect = pointer.el.getBoundingClientRect();
             pointer.ghost = pointer.el.cloneNode(true);
             pointer.ghost.classList.add('pl-drag-preview');

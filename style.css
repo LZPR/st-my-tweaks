@@ -339,13 +339,10 @@ dialog:has(.st-plist[data-window-size="100"]) { --pl-size: 100; }
     gap: .45em;
 }
 
-.st-plist .pl-toolbar {
-    position: sticky;
-    top: 0;
-    z-index: 4;
-    display: flow-root;
-    background: linear-gradient(var(--SmartThemeBlurTintColor, transparent), var(--SmartThemeBlurTintColor, transparent)), Canvas;
-}
+.popup .popup-content:has(.st-plist[data-window-size]) { display: flex; flex-direction: column; min-height: 0; }
+.st-plist[data-window-size] { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.st-plist .pl-toolbar { flex: none; }
+.st-plist .pl-scroll-body { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
 .st-plist .pl-heading {
     justify-content: space-between;
     flex-wrap: wrap;
@@ -549,6 +546,8 @@ dialog:has(.st-plist[data-window-size="100"]) { --pl-size: 100; }
     border-radius: 6px;
     background: var(--pl-surface);
 }
+.st-plist .pl-drawer::before { content: '编辑参数'; flex-basis: 100%; font-weight: 600; color: var(--pl-accent); }
+.st-plist .pl-drawer { border: 1px solid var(--pl-line); border-inline-start: 3px solid var(--pl-accent); }
 .st-plist .pl-drawer textarea { flex: 1 1 8em; resize: vertical; }
 .st-plist .pl-add-row { padding: .7em .45em 0; }
 .st-plist .pl-choice-trigger {
@@ -613,6 +612,7 @@ dialog:has(.st-plist[data-window-size="100"]) { --pl-size: 100; }
 .st-plist-choice p { margin: 0; padding: .7em; text-align: center; opacity: .75; }
 .st-plist-choice [hidden] { display: none; }
 .st-plist-choice .pl-choice-custom { border-style: dashed; }
+.st-plist-choice.pl-discard { width: min(22rem, 90vw); }
 
 @container (width > 29em) {
     .st-plist .pl-name-cell { display: contents; }

@@ -1,5 +1,5 @@
 // Long press starts selection. Each stroke paints the state opposite its first chip.
-export function parameterSelection(panel, sections, prepare, update) {
+export function parameterSelection(panel, sections, prepare, update, sortOnHold) {
     const selected = new Set();
     let active = false;
     let stroke, timer, frame;
@@ -24,13 +24,14 @@ export function parameterSelection(panel, sections, prepare, update) {
         update(active, selected);
     }
     function begin(chip) {
-        const parent = chip.parentElement;
-        const index = Array.from(parent.children).indexOf(chip);
+        const parent = chip?.parentElement;
+        const index = parent ? Array.from(parent.children).indexOf(chip) : -1;
         if (!prepare()) return;
         active = true;
         panel.classList.add('pl-selecting');
         for (const item of sections.querySelectorAll('.pl-chip')) item.setAttribute('aria-pressed', 'false');
-        mark(parent.children[index], true);
+        if (parent) mark(parent.children[index], true);
+        else update(active, selected);
     }
     function hit(x, y) {
         const el = document.elementFromPoint(x, y)?.closest('.pl-chip');
@@ -60,7 +61,8 @@ export function parameterSelection(panel, sections, prepare, update) {
             timer = setTimeout(() => {
                 if (!chip.isConnected || !chip.getClientRects().length) return stopStroke();
                 sections.setPointerCapture(event.pointerId);
-                begin(chip);
+                if (sortOnHold) { stopStroke(); sortOnHold(); }
+                else begin(chip);
             }, 450);
         }
     });
@@ -101,8 +103,9 @@ export function parameterSelection(panel, sections, prepare, update) {
         if (chip && !active && event.shiftKey && event.key === 'Enter') {
             event.preventDefault();
             event.stopPropagation();
-            begin(chip);
+            if (sortOnHold) sortOnHold();
+            else begin(chip);
         }
     });
-    return { selected, exit, get active() { return active; } };
+    return { selected, begin, exit, get active() { return active; } };
 }

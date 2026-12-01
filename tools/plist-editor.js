@@ -128,7 +128,7 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
         rows.forEach((row, i) => markDuplicate(row.key, duplicates.has(names[i]), '片段内属性重复'));
     }
     let pending;
-    const finish = () => !pending || pending();
+    const finish = resume => !pending || pending.dismiss(resume);
     function add({ name = '', value = '', draft } = {}, appliedPrefix = '') {
         const line = box('pl-row');
         const keyBox = box('pl-key');
@@ -161,7 +161,7 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
         const parameters = box('pl-parameters');
         const count = box('pl-count', 'small');
         const fold = iconButton('折叠参数', 'fold', () => {
-            if (!drawer.hidden && !finish()) return;
+            if (!drawer.hidden && !finish(() => setFolded(true))) return;
             setFolded(!parameters.hidden);
         });
         function setFolded(folded) {
@@ -184,7 +184,7 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
         rows.push(row);
 
         function inspect(index, restoredDraft) {
-            if (!finish()) return;
+            if (!finish(() => inspect(index, restoredDraft))) return;
             index ??= items.length;
             const editing = index < items.length;
             const input = macroField();
@@ -224,18 +224,51 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
                 changed?.(group);
                 return true;
             };
-            pending = commit;
+            const discard = () => {
+                close();
+                changed?.(group);
+                chips.children[index]?.focus();
+            };
+            function dismiss(resume) {
+                if (input.value === display(originalRaw)) {
+                    close();
+                    return true;
+                }
+                const dialog = box('st-plist-choice pl-discard', 'dialog');
+                dialog.setAttribute('aria-label', '放弃参数修改？');
+                const keep = action('继续编辑', () => dialog.close());
+                keep.autofocus = true;
+                const abandon = action('放弃修改', () => dialog.close('discard'));
+                const controls = element('footer');
+                controls.append(keep, abandon);
+                dialog.append(element('h3', '放弃参数修改？'), controls);
+                dialog.addEventListener('close', () => {
+                    dialog.remove();
+                    if (dialog.returnValue === 'discard') {
+                        discard();
+                        resume?.();
+                    } else input.focus();
+                }, { once: true });
+                document.body.append(dialog);
+                dialog.showModal();
+                return false;
+            }
+            pending = { commit, dismiss };
             const commitFocus = () => {
                 if (commit()) chips.children[Math.min(index, items.length)].focus();
             };
             drawer.replaceChildren(input, expandButton(input), iconButton('确认参数', 'done', commitFocus));
             if (editing) drawer.append(iconButton('删除参数', 'remove', () => {
+                if (!finish(removeItem)) return;
+                removeItem();
+            }));
+            function removeItem() {
                 items.splice(index, 1);
                 close();
                 changed?.(group);
                 chips.children[Math.min(index, items.length)].focus();
-            }));
-            const cancel = () => { close(); changed?.(group); chips.children[index].focus(); };
+            }
+            const cancel = () => { if (finish()) chips.children[index]?.focus(); };
             drawer.append(iconButton('取消参数编辑', 'close', cancel));
             // ST consumes completion keys on the textarea. Handle remaining editing keys as they bubble.
             drawer.onkeydown = event => {
@@ -304,7 +337,7 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
             }
         });
         const remove = action('删除属性', () => {
-            if (!drawer.hidden) pending = undefined;
+            if (!drawer.hidden && !finish(() => remove.click())) return;
             rows.splice(rows.indexOf(row), 1);
             markNames();
             line.remove();
@@ -329,7 +362,7 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
     }
     markNames();
     const addRow = action('添加属性', () => {
-        if (!finish()) return;
+        if (!finish(() => addRow.click())) return;
         const applied = usePrefix() ? prefix : '';
         const attributes = new Map();
         for (const row of rows) {
@@ -374,7 +407,7 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
     foot.append(addRow);
     container.append(list, foot);
     function read() {
-        if (!finish()) return null;
+        if (pending && !pending.commit()) return null;
         const result = [];
         for (const row of rows) {
             const name = row.key.value.trim();
@@ -388,10 +421,11 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
         }
         return result;
     }
-    return { read, finish, foldAll(folded) {
-        if (folded && !finish()) return;
+    function foldAll(folded) {
+        if (folded && !finish(() => foldAll(folded))) return;
         rows.forEach(row => row.setFolded(folded));
-    }, get count() { return rows.length; }, snapshot: () => rows.map(row => ({
+    }
+    return { read, finish, foldAll, get count() { return rows.length; }, snapshot: () => rows.map(row => ({
         name: row.key.value, appliedPrefix: row.appliedPrefix, value: row.read(), draft: row.draft?.(),
     })) };
 }
@@ -414,17 +448,22 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
     pickerBox.append(picker);
     const undo = iconButton('撤销', 'undo', () => travel(-1));
     const redo = iconButton('重做', 'redo', () => travel(1));
-    const organize = iconButton('整理模式', 'sort', () => {
-        if (!sorting && !readers[picker.selectedIndex].finish()) return;
-        setSorting(!sorting);
-    });
+    function enterSort() {
+        if (!sorting && !readers[picker.selectedIndex].finish(enterSort)) return;
+        setSorting(true);
+    }
+    const organize = config.sortOnHold
+        ? iconButton('参数多选', 'done', () => selection.begin())
+        : iconButton('整理模式', 'sort', enterSort);
     const newBlock = iconButton('新增片段', 'block', () => {
+        if (!readers[picker.selectedIndex].finish(() => newBlock.click())) return;
         addBlock([]);
         record();
     });
     const deleteBlock = iconButton('删除当前片段', 'remove', () => {
         const index = picker.selectedIndex;
         const state = snapshot();
+        if (!readers[index].finish(() => deleteBlock.click())) return;
         const origins = readers.map(section => section.origin);
         state.splice(index, 1);
         origins.splice(index, 1);
@@ -598,7 +637,7 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
         }
         selectedCount.textContent = '已选 ' + selected.size + ' 项';
         removeSelected.disabled = storeSelected.disabled = selected.size === 0;
-    });
+    }, config.sortOnHold ? enterSort : undefined);
     function visitSelected(state, visit) {
         Array.from(sections.children).forEach((section, b) => {
             section.querySelectorAll('.pl-row').forEach((line, r) => {
@@ -638,6 +677,8 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
         updateHeader();
     }
     function travel(direction) {
+        const currentReader = readers[picker.selectedIndex];
+        if (currentReader.snapshot().some(row => row.draft) && !currentReader.finish()) return;
         const next = position + direction;
         if (!history[next]) return;
         const index = history[Math.max(position, next)].index;
@@ -718,7 +759,12 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
         Array.from(sections.children).forEach((node, i) => { node.hidden = i !== index; });
         refreshFind();
     }
-    picker.addEventListener('change', () => show(picker.selectedIndex));
+    picker.addEventListener('change', () => {
+        const next = picker.selectedIndex;
+        const current = Array.from(sections.children).findIndex(section => !section.hidden);
+        picker.selectedIndex = current;
+        if (readers[current].finish(() => show(next))) show(next);
+    });
     function buildReader(section, rows, index, origin) {
         const reader = rowList(section, rows, getPresets(getConfig()), prefix, () => config.usePrefix !== false,
             hideQuotes, group => record(group, index));
@@ -736,7 +782,9 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
     if (!blocks.length) addBlock([]);
     show(0);
     record();
-    panel.append(sections, batch, sortPanel);
+    const body = box('pl-scroll-body');
+    body.append(sections, sortPanel);
+    panel.append(body, batch);
     const writable = () => active() && editor.isConnected && source.isConnected &&
         ![editor, source].some(node => node.matches(':disabled, [readonly]')) &&
         original === editor.value && sourceValue === source.value;
@@ -749,7 +797,10 @@ async function edit(context, editor, source, locationId, getConfig, updateConfig
                 setSorting(false);
                 return false;
             }
-            if (popup.result !== context.POPUP_RESULT.AFFIRMATIVE) return true;
+            if (popup.result !== context.POPUP_RESULT.AFFIRMATIVE) {
+                const result = popup.result;
+                return readers[picker.selectedIndex].finish(() => popup.complete(result));
+            }
             if (selection.active) selection.exit();
             if (!writable()) {
                 toastr.error(sourceChanged, 'PLists 编辑器');
@@ -811,7 +862,13 @@ export const plistEditor = {
         quotes.checked = config.hideQuotes === true;
         quotes.addEventListener('change', () => { config.hideQuotes = quotes.checked; });
         quoteLabel.append(quotes, ' 隐藏引号');
-        canvas.append(sizeLabel, rowsLabel, quoteLabel);
+        const entryLabel = box('checkbox_label', 'label');
+        const entry = element('input');
+        entry.type = 'checkbox';
+        entry.checked = config.sortOnHold === true;
+        entry.onchange = () => { config.sortOnHold = entry.checked; };
+        entryLabel.append(entry, ' 长按整理，按钮多选');
+        canvas.append(sizeLabel, rowsLabel, quoteLabel, entryLabel);
         const prefixSettings = element('details');
         prefixSettings.append(element('summary', '新增属性前缀'));
         const automatic = element('input');
