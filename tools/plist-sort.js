@@ -1,6 +1,8 @@
 import { attributeName, splitTraits } from './plist-format.js';
 import { markDuplicate, repeated } from './plist-duplicates.js';
 
+const hoverDelay = 180;
+
 function parts(row) {
     return (splitTraits(row.value) ?? [row.value]).map(value => value.trim()).filter(Boolean);
 }
@@ -150,16 +152,28 @@ export function sortView(blocks, display, move, unquote, sectionIndex) {
     }
     function hover(scrolled = false) {
         const { x, y } = pointer;
-        if (!scrolled && x === pointer.lastX && y === pointer.lastY) return pointer.hit;
+        if (!scrolled && x === pointer.lastX && y === pointer.lastY) return pointer.candidate && pointer.hit;
         pointer.lastX = x;
         pointer.lastY = y;
         const el = document.elementFromPoint(x, y);
-        if (!pointer.targets && pointer.slot.contains(el)) return pointer.hit;
-        const hit = pointer.targets ? (view.contains(el) && itemDestination(x, y)) : destination(el, x, y);
-        if (!hit) {
-            pointer.hit = undefined;
-            return;
+        if (!pointer.targets && pointer.slot.contains(el)) {
+            clearTimeout(pointer.timer);
+            pointer.candidate = pointer.hit;
+            return pointer.hit;
         }
+        const hit = pointer.targets ? (view.contains(el) && itemDestination(x, y)) : destination(el, x, y);
+        const target = hit?.target;
+        const previous = pointer.candidate?.target;
+        if (target?.block !== previous?.block || target?.row !== previous?.row || target?.item !== previous?.item) {
+            clearTimeout(pointer.timer);
+            pointer.candidate = hit;
+            if (hit) pointer.timer = setTimeout(() => {
+                if (view.isConnected) preview(hit);
+            }, hoverDelay);
+        }
+        return hit && pointer.hit;
+    }
+    function preview(hit) {
         const isRow = positions.get(selected).item === undefined;
         const anchor = isRow ? hit.node.closest('.pl-sort-row') ?? hit.node : hit.node;
         let parent = anchor.parentElement;
@@ -248,6 +262,7 @@ export function sortView(blocks, display, move, unquote, sectionIndex) {
         endDrag();
     });
     function endDrag() {
+        clearTimeout(pointer?.timer);
         pointer?.source?.classList.remove('pl-sort-drag-source');
         pointer?.slot?.remove();
         pointer?.ghost?.remove();
