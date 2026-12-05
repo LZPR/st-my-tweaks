@@ -64,7 +64,12 @@ export function watchMenus(getConfig) {
         for (const { key, selector } of menus) {
             const root = document.querySelector(selector);
             const saved = getConfig()[key];
-            if (!root || !saved) continue;
+            if (!saved) continue;
+            if (!root) {
+                // ST appends the wand menu to body during startup.
+                observer.observe(document.body, { childList: true });
+                continue;
+            }
             const menu = readMenu(root);
             const { order, hidden } = layoutFor(menu, saved);
             root.classList.add('stmt-menu-ordered');
