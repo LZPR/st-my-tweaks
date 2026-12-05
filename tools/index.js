@@ -8,8 +8,9 @@ import { customMenu } from './custom-menu.js';
 import { messageMenu } from './message-menu.js';
 import { storyRoutes } from './story-routes.js';
 import { assistantChat } from './assistant-chat.js';
+import { chatBrowser } from './chat-browser.js';
 import { attachChat } from './attach-chat.js';
 import { visualInput } from './visual-input.js';
 import { requestPreview } from './request-preview.js';
 
-export const tools = [autoExpandEditor, expandedEditorShortcuts, promptEditHistory, promptDrafts, plistEditor, randomName, customMenu, messageMenu, storyRoutes, assistantChat, attachChat, visualInput, requestPreview];
+export const tools = [autoExpandEditor, expandedEditorShortcuts, promptEditHistory, promptDrafts, plistEditor, randomName, customMenu, messageMenu, storyRoutes, assistantChat, chatBrowser, attachChat, visualInput, requestPreview];
