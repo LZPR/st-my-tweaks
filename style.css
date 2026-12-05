@@ -1738,3 +1738,21 @@ dialog.stmt-rp[open] { display: flex; flex-direction: column; }
 .st-plist-choice .pl-existing small { display: block; opacity: .75; font-size: .72em; }
 .st-plist-choice button:disabled { opacity: .55; cursor: default; }
 .st-plist-choice button[aria-pressed="true"] { background: #91cbbb; color: #152821; }
+
+#options .options-content.stmt-menu-ordered {
+    display: flex;
+    flex-direction: column;
+}
+
+.stmt-menu-ordered [style*="--stmt-menu-order"] {
+    order: var(--stmt-menu-order) !important;
+    flex-shrink: 0;
+}
+
+.stmt-menu-ordered .stmt-menu-hidden {
+    display: none !important;
+}
+
+.stmt-menu-ordered .stmt-menu-divider {
+    width: 100%;
+}
