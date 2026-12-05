@@ -7,7 +7,7 @@ function element(tag, className, text = '') {
     return node;
 }
 
-function row(character, title, detail) {
+function characterRow(character) {
     const button = element('button', 'stmt-browser-row');
     button.type = 'button';
     const avatar = element('span', 'avatar');
@@ -17,9 +17,36 @@ function row(character, title, detail) {
     img.src = SillyTavern.getContext().getThumbnailUrl('avatar', character.avatar);
     avatar.append(img);
     const body = element('span', 'stmt-browser-body');
-    body.append(element('strong', '', title), element('small', '', detail));
+    body.append(element('strong', '', character.name), element('small', '', character.avatar));
     button.append(avatar, body);
     return button;
+}
+
+function chatCard(chat, onOpen) {
+    const card = document.querySelector('#past_chat_template .select_chat_block_wrapper').cloneNode(true);
+    card.querySelectorAll('.renameChatButton, .select_chat_actions').forEach(action => action.remove());
+    card.querySelector('.select_chat_block_filename').textContent = chat.file_name;
+    card.querySelector('.chat_messages_date').textContent = chat.date.format('lll');
+    card.querySelector('.chat_file_size').textContent = `(${chat.file_size},`;
+    card.querySelector('.chat_messages_num').textContent = `${chat.message_count} 💬)`;
+    card.querySelector('.select_chat_block_mes').textContent = chat.preview_message;
+
+    // ST delegates clicks by file_name and assumes the currently active character.
+    const block = card.querySelector('.select_chat_block');
+    block.removeAttribute('file_name');
+    block.setAttribute('role', 'button');
+    block.tabIndex = 0;
+    block.onkeydown = event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) block.click();
+    };
+    block.onclick = event => {
+        event.stopPropagation();
+        onOpen();
+    };
+    return card;
 }
 
 function start() {
@@ -37,11 +64,11 @@ function start() {
 
     const panel = element('section', 'stmt-chat-browser');
     panel.innerHTML = `
-        <div class="flex-container alignitemscenter">
-            <strong></strong>
+        <div class="flex-container alignitemscenter justifySpaceBetween flexGap10">
+            <div class="TxtLrgBoldCenter"></div>
+            <input type="search" class="text_pole flex1" placeholder="搜索聊天名称或内容" aria-label="搜索聊天名称或内容" autocomplete="off">
             <button type="button" class="stmt-browser-close opacity50p hoverglow fa-solid fa-circle-xmark fontsize120p" aria-label="关闭"></button>
         </div>
-        <input type="search" class="text_pole" placeholder="搜索聊天名称或内容" aria-label="搜索聊天名称或内容" autocomplete="off">
         <div class="stmt-browser-list" aria-live="polite"></div>`;
     panel.querySelector('button').onclick = () => close.click();
     const input = panel.querySelector('input');
@@ -82,13 +109,7 @@ function start() {
         try {
             const chats = await searchChats(character.avatar, query, signal);
             if (signal.aborted) return;
-            list.replaceChildren(...chats.map(chat => {
-                const detail = [chat.date.format('lll'), chat.file_size, chat.message_count + ' 条消息'].filter(Boolean);
-                const button = row(character, chat.file_name, detail.join(' · '));
-                button.lastChild.append(element('span', 'stmt-browser-preview', chat.preview_message));
-                button.onclick = () => open(character, chat.file_name);
-                return button;
-            }));
+            list.replaceChildren(...chats.map(chat => chatCard(chat, () => open(character, chat.file_name))));
             if (!chats.length) list.textContent = query ? '没有匹配的聊天' : '该角色暂无聊天';
         } catch (error) {
             if (!signal.aborted) list.textContent = '读取聊天失败，请重新选择角色。';
@@ -119,7 +140,7 @@ function start() {
         const context = SillyTavern.getContext();
         if (character && (context.groupId || context.characters[context.characterId]?.avatar !== character.avatar)) {
             selected = character;
-            panel.querySelector('strong').textContent = character.name + ' 的聊天';
+            panel.querySelector('.TxtLrgBoldCenter').textContent = character.name + ' 的聊天记录';
             input.value = '';
             popup.append(panel);
             loadChats();
@@ -136,7 +157,7 @@ function start() {
         characters.sort((a, b) => Number(b.avatar === current) - Number(a.avatar === current)
             || a.name.localeCompare(b.name, 'zh-CN'));
         roles.replaceChildren(...characters.map(character => {
-            const button = row(character, character.name, character.avatar);
+            const button = characterRow(character);
             button.dataset.avatar = character.avatar;
             button.title = character.name + ' · ' + character.avatar;
             button.onclick = () => select(character);
