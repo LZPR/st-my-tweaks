@@ -1,5 +1,6 @@
 import { user_avatar } from '../../../../personas.js';
 import { create_save } from '../../../../../script.js';
+import { createDraftBook } from './draft-book.js';
 import {
     editorSelector, editorsChanged, getToolbar, isEnabled, locateEditor, renderLocations,
     promptManagerEditorSelector, quickPromptSelector, responsePresetSelectors,
@@ -11,7 +12,8 @@ const replaceResult = 2;
 function renderSettings(canvas, config) {
     renderLocations(canvas, config);
     canvas.append(document.createElement('hr'));
-    for (const [key, text] of [
+    for (const [key, text, fallback = false] of [
+        ['showBook', '在扩展菜单中显示「草稿簿」', true],
         ['deleteOnApply', '应用后删除该草稿'],
         ['reverse', '反转操作（单击管理，长按保存）'],
     ]) {
@@ -19,7 +21,7 @@ function renderSettings(canvas, config) {
         label.className = 'checkbox_label';
         const input = document.createElement('input');
         input.type = 'checkbox';
-        input.checked = config[key] === true;
+        input.checked = config[key] ?? fallback;
         input.onchange = () => { config[key] = input.checked; };
         label.append(input, text);
         canvas.append(label);
@@ -76,7 +78,7 @@ function saveDraft(bucket, text, replace) {
     // Replacing with another draft's exact text merges the two entries.
     bucket.drafts = bucket.drafts.filter(draft => draft !== match && !(replace && draft === bucket.current));
     bucket.drafts.unshift(saved);
-    if (replace) bucket.current = saved;
+    bucket.current = saved;
 }
 
 function openManager(context, { drafts, current }, apply, remove) {
@@ -138,7 +140,8 @@ export const promptDrafts = {
     label: '编辑草稿',
     renderSettings,
     onSettingsChanged() { refreshTool?.(); },
-    start(context, getConfig) {
+    start(context, getConfig, updateConfig) {
+        const book = createDraftBook(context, getConfig, updateConfig);
         const views = new Map();
         const buckets = new Map();
         // ST keeps greetings as strings and rebuilds the dialog after a confirmed deletion.
@@ -339,9 +342,13 @@ export const promptDrafts = {
         observer.observe(document.body, { childList: true, subtree: true });
         const form = document.getElementById('form_create');
         if (form) observer.observe(form, { attributes: true, childList: true, subtree: true, attributeFilter: ['actiontype'] });
-        refreshTool = refresh;
-        refresh();
+        refreshTool = () => {
+            book.setVisible(getConfig().showBook !== false);
+            refresh();
+        };
+        refreshTool();
         return () => {
+            book.dispose();
             observer.disconnect();
             document.removeEventListener('click', onGreetingAction, true);
             void activePopup?.completeNegative();

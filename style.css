@@ -2009,3 +2009,97 @@ dialog.stmt-rp[open] { display: flex; flex-direction: column; }
 .stmt-browser-body small {
     opacity: 0.8;
 }
+
+dialog.popup:has(.stmt-book) {
+    width: min(58rem, 96vw);
+    height: min(42rem, 90dvh);
+    min-height: 0;
+}
+.popup:has(.stmt-book) .popup-content {
+    display: flex;
+    padding: 0;
+    min-height: 0;
+}
+.stmt-book {
+    --book-accent: color-mix(in srgb, var(--SmartThemeBodyColor) 45%, #6598f5);
+    display: flex;
+    flex-direction: column;
+    gap: .7em;
+    width: 100%;
+    min-height: 0;
+}
+.stmt-book-bar, .stmt-book-bar .menu_button {
+    display: flex;
+    align-items: center;
+    gap: .5em;
+}
+.stmt-book-bar h3 { margin: 0 auto 0 0; }
+.stmt-book-bar .menu_button {
+    width: auto;
+    margin: 0;
+    padding: .4em .55em;
+    white-space: nowrap;
+}
+.stmt-book-bar .stmt-book-new { color: var(--book-accent); }
+.stmt-book-bar .stmt-book-delete { color: color-mix(in srgb, var(--SmartThemeBodyColor) 45%, #e87781); }
+.stmt-book-bar button:disabled { opacity: .4; cursor: default; }
+.stmt-book-layout {
+    display: flex;
+    flex: 1;
+    gap: .9em;
+    min-height: 0;
+}
+.stmt-book nav {
+    width: 28%;
+    overflow-y: auto;
+    padding-inline-end: .7em;
+    border-inline-end: 1px solid var(--SmartThemeBorderColor);
+}
+.stmt-book nav button {
+    display: grid;
+    gap: .3em;
+    width: 100%;
+    margin-bottom: .25em;
+    padding: .65em .7em;
+    border: 1px solid transparent;
+    border-radius: .5em;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    font: inherit;
+    cursor: pointer;
+}
+.stmt-book nav button:hover { background: color-mix(in srgb, var(--book-accent) 8%, transparent); }
+.stmt-book nav button[aria-current] {
+    border-color: var(--book-accent);
+    background: color-mix(in srgb, var(--book-accent) 13%, transparent);
+}
+.stmt-book nav button > * {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.stmt-book nav small { opacity: .72; }
+.stmt-book-page {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    gap: .5em;
+}
+.stmt-book-page .text_pole { width: 100%; margin: 0; padding: .65em; }
+.stmt-book-page input { font-weight: bold; font-size: 1.1em; }
+.stmt-book-page textarea {
+    flex: 1;
+    min-height: 0;
+    resize: none;
+    line-height: 1.6;
+}
+.stmt-book-storage {
+    align-self: center;
+    opacity: .75;
+}
+@media (max-width: 640px) {
+    .stmt-book nav { width: 100%; border: none; padding: 0; }
+    .stmt-book nav:not([hidden]) + .stmt-book-page { display: none; }
+}
