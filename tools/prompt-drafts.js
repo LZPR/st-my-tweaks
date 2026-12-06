@@ -6,6 +6,7 @@ import {
 } from './prompt-toolbar.js';
 
 let refreshTool;
+const replaceResult = 2;
 
 function renderSettings(canvas, config) {
     renderLocations(canvas, config);
@@ -41,7 +42,44 @@ function makeButton(label, glyph, variant, action) {
     return button;
 }
 
-function openManager(context, drafts, apply, remove) {
+function draftSnippet(text) {
+    const snippet = document.createElement('span');
+    snippet.className = 'stmt-draft-snippet';
+    snippet.textContent = text.trim().slice(0, 160) || '（空文本）';
+    return snippet;
+}
+
+function saveDialog(context, text, current) {
+    const panel = document.createElement('div');
+    const heading = document.createElement('h3');
+    heading.textContent = '保存草稿';
+    panel.append(heading);
+    if (current) {
+        panel.className = 'stmt-draft-save';
+        const target = document.createElement('div');
+        target.append(icon('fa-thumbtack'), '当前草稿 · ' + current.date.toLocaleTimeString());
+        panel.append(target, draftSnippet(current.text));
+    }
+    const popup = new context.Popup(panel, context.POPUP_TYPE.INPUT, text, {
+        rows: 10, okButton: current ? '新建草稿' : '保存', cancelButton: '取消', placeholder: '输入草稿内容',
+        customButtons: current ? [{ text: '替换当前', icon: 'fa-rotate', result: replaceResult }] : [],
+    });
+    popup.mainInput.setAttribute('aria-label', '草稿内容');
+    if (current) popup.okButton.prepend(icon('fa-plus'), ' ');
+    return popup;
+}
+
+function saveDraft(bucket, text, replace) {
+    const match = bucket.drafts.find(draft => draft.text === text);
+    const saved = match ?? { text };
+    saved.date = new Date();
+    // Replacing with another draft's exact text merges the two entries.
+    bucket.drafts = bucket.drafts.filter(draft => draft !== match && !(replace && draft === bucket.current));
+    bucket.drafts.unshift(saved);
+    if (replace) bucket.current = saved;
+}
+
+function openManager(context, { drafts, current }, apply, remove) {
     const panel = document.createElement('div');
     panel.className = 'stmt-draft-manager';
     const heading = document.createElement('h3');
@@ -64,10 +102,17 @@ function openManager(context, drafts, apply, remove) {
         const time = document.createElement('time');
         time.dateTime = draft.date.toISOString();
         time.append(icon('fa-clock'), draft.date.toLocaleTimeString());
-        const snippet = document.createElement('span');
-        snippet.className = 'stmt-draft-snippet';
-        snippet.textContent = draft.text.trim().slice(0, 160) || '（空文本）';
-        summary.append(time, snippet, icon('fa-chevron-down'));
+        const metadata = document.createElement('span');
+        metadata.className = 'stmt-draft-meta';
+        metadata.append(time);
+        if (draft === current) {
+            row.setAttribute('aria-current', 'true');
+            const badge = document.createElement('span');
+            badge.className = 'stmt-draft-current';
+            badge.append(icon('fa-thumbtack'), ' 当前草稿');
+            metadata.append(badge);
+        }
+        summary.append(metadata, draftSnippet(draft.text), icon('fa-chevron-down'));
 
         const actions = document.createElement('div');
         actions.className = 'stmt-draft-actions';
@@ -182,35 +227,35 @@ export const promptDrafts = {
                     toastr.info('编辑目标已变更或无法识别，请重新打开编辑框。');
                     return;
                 }
-                const drafts = buckets.get(key) ?? [];
+                const bucket = buckets.get(key) ?? { drafts: [], current: null };
                 if (long === Boolean(getConfig().reverse)) {
-                    const popup = new context.Popup('<h3>保存草稿</h3>', context.POPUP_TYPE.INPUT, editor.value, {
-                        rows: 10, okButton: '保存', cancelButton: '取消', placeholder: '输入草稿内容',
-                    });
-                    popup.mainInput.setAttribute('aria-label', '草稿内容');
+                    const popup = saveDialog(context, editor.value, bucket.current);
                     const text = await showPopup(popup);
                     if (typeof text !== 'string' || !button.isConnected) return;
                     if (!valid(key)) {
                         toastr.info('编辑目标已变更，本次草稿未保存。');
                         return;
                     }
-                    drafts.unshift({ text, date: new Date() });
-                    buckets.set(key, drafts);
+                    saveDraft(bucket, text, popup.result === replaceResult);
+                    buckets.set(key, bucket);
                     toastr.success('草稿已保存');
                     return;
                 }
                 const remove = draft => {
+                    const { drafts } = bucket;
                     const index = drafts.indexOf(draft);
                     if (index >= 0) drafts.splice(index, 1);
+                    if (bucket.current === draft) bucket.current = null;
                     if (!drafts.length) buckets.delete(key);
                 };
-                const popup = openManager(context, drafts, draft => {
+                const popup = openManager(context, bucket, draft => {
                     if (valid(key)) {
                         editor.value = draft.text;
                         editor.dispatchEvent(new Event('input', { bubbles: true }));
                         if (source.matches(quickPromptSelector) && document.activeElement !== source) {
                             source.dispatchEvent(new FocusEvent('blur'));
                         }
+                        bucket.current = draft;
                         if (getConfig().deleteOnApply) remove(draft);
                     } else {
                         toastr.info('编辑目标已变更，草稿仍保留。');

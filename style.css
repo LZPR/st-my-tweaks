@@ -1195,6 +1195,42 @@ dialog.popup:has(.stmt-attach-panel) {
     border-color: var(--draft-accent);
 }
 
+.stmt-draft-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5em .9em;
+}
+
+.stmt-draft-manager details[aria-current="true"] {
+    border-color: var(--draft-apply);
+    background: color-mix(in srgb, var(--draft-apply) 10%, transparent);
+}
+
+.stmt-draft-current, .stmt-draft-save > div {
+    color: color-mix(in srgb, var(--SmartThemeBodyColor) 45%, #30b99a);
+    font-size: .9em;
+    font-weight: bold;
+}
+
+.stmt-draft-save > div {
+    display: flex;
+    align-items: center;
+    gap: .5em;
+}
+
+.stmt-draft-save .stmt-draft-snippet {
+    display: block;
+    margin-block: .3em;
+    text-align: start;
+}
+
+.popup:has(.stmt-draft-save) .popup-controls .menu_button {
+    width: auto;
+    white-space: nowrap;
+    padding-inline: .6em;
+}
+
 .stmt-draft-manager summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
