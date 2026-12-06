@@ -100,7 +100,16 @@ export const promptDrafts = {
         const greetingLists = new WeakMap();
         let nextGreeting = 0;
         let createSession = 0;
-        let manager;
+        let activePopup;
+
+        async function showPopup(popup) {
+            activePopup = popup;
+            try {
+                return await popup.show();
+            } finally {
+                activePopup = undefined;
+            }
+        }
 
         function greetingList() {
             const owner = document.querySelector('#avatar_url_pole')?.value;
@@ -167,19 +176,29 @@ export const promptDrafts = {
                 && !source.matches(':disabled, [readonly]') && isEnabled(location, getConfig())
                 && (editor === source || openedKey === key) && keyNow() === key;
 
-            function run(long, key) {
+            async function run(long, key) {
+                if (activePopup) return;
                 if (!valid(key)) {
                     toastr.info('编辑目标已变更或无法识别，请重新打开编辑框。');
                     return;
                 }
                 const drafts = buckets.get(key) ?? [];
                 if (long === Boolean(getConfig().reverse)) {
-                    drafts.unshift({ text: editor.value, date: new Date() });
+                    const popup = new context.Popup('<h3>保存草稿</h3>', context.POPUP_TYPE.INPUT, editor.value, {
+                        rows: 10, okButton: '保存', cancelButton: '取消', placeholder: '输入草稿内容',
+                    });
+                    popup.mainInput.setAttribute('aria-label', '草稿内容');
+                    const text = await showPopup(popup);
+                    if (typeof text !== 'string' || !button.isConnected) return;
+                    if (!valid(key)) {
+                        toastr.info('编辑目标已变更，本次草稿未保存。');
+                        return;
+                    }
+                    drafts.unshift({ text, date: new Date() });
                     buckets.set(key, drafts);
                     toastr.success('草稿已保存');
                     return;
                 }
-                if (manager) return;
                 const remove = draft => {
                     const index = drafts.indexOf(draft);
                     if (index >= 0) drafts.splice(index, 1);
@@ -198,8 +217,7 @@ export const promptDrafts = {
                     }
                     void popup.completeAffirmative();
                 }, remove);
-                manager = popup;
-                void popup.show().finally(() => { manager = undefined; });
+                await showPopup(popup);
             }
 
             let timer, pressedKey, held;
@@ -281,7 +299,7 @@ export const promptDrafts = {
         return () => {
             observer.disconnect();
             document.removeEventListener('click', onGreetingAction, true);
-            void manager?.completeNegative();
+            void activePopup?.completeNegative();
             refreshTool = undefined;
             for (const view of views.values()) view.remove();
             views.clear();
