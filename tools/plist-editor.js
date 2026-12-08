@@ -115,8 +115,12 @@ function enclose(value, end) {
     return (end === '”' ? '“' : '"') + value.replaceAll('\\', '\\\\').replaceAll(end, '\\' + end) + end;
 }
 
+function hasContent(item) {
+    return unquote(item.trim()).trim().length > 0;
+}
+
 function traits(value) {
-    return (splitTraits(value) ?? [value]).map(item => item.trim()).filter(Boolean);
+    return (splitTraits(value) ?? [value]).map(item => item.trim());
 }
 
 function rowList(container, initial, presets = [], prefix = '', usePrefix = () => false, hideQuotes = false, changed) {
@@ -154,7 +158,10 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
         prefixTag.hidden = !appliedPrefix;
         nameCell.append(prefixTag);
         nameCell.append(keyBox, expandButton(key));
-        const initialItems = traits(value);
+        const originalItems = traits(value);
+        const initialItems = originalItems.filter(hasContent);
+        // Preserve original spacing only when every original parameter survives.
+        const originalValue = originalItems.length === initialItems.length ? value : initialItems.join(', ');
         const items = [...initialItems];
         const display = raw => hideQuotes ? unquote(raw) : raw;
         const chips = box('pl-chips');
@@ -176,7 +183,7 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
         const drawer = box('pl-drawer');
         drawer.hidden = true;
         const row = { key, appliedPrefix, setFolded, read: () => items.length === initialItems.length && items.every((v, i) => v === initialItems[i])
-            ? value : items.join(', ') };
+            ? originalValue : items.join(', ') };
         row.appendItems = additions => {
             items.push(...additions);
             paint();
@@ -215,11 +222,16 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
             input.oninput = () => changed?.(group);
             const commit = () => {
                 let next = rawInput();
-                if (!next && editing) return invalid(input, '请输入参数，或点击删除图标。');
-                if (next && (/[\[\]]/u.test(maskMacros(next)) || splitTraits(next, ';；')?.length !== 1))
+                if (!hasContent(next)) {
+                    if (editing) items.splice(index, 1);
+                    close();
+                    changed?.(group);
+                    return true;
+                }
+                if (/[\[\]]/u.test(maskMacros(next)) || splitTraits(next, ';；')?.length !== 1)
                     return invalid(input, '请配对括号，并避开方括号和顶层分号。');
                 if (splitTraits(next).length > 1) next = enclose(next, '"');
-                if (next) items[index] = next;
+                items[index] = next;
                 close();
                 changed?.(group);
                 return true;
@@ -259,17 +271,11 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
             };
             drawer.replaceChildren(input, expandButton(input), iconButton('确认参数', 'done', commitFocus));
             if (editing) drawer.append(iconButton('删除参数', 'remove', () => {
-                if (!finish(removeItem)) return;
-                removeItem();
-            }));
-            function removeItem() {
                 items.splice(index, 1);
-                close();
-                changed?.(group);
-                chips.children[Math.min(index, items.length)].focus();
-            }
+                discard();
+            }));
             const cancel = () => { if (finish()) chips.children[index]?.focus(); };
-            drawer.append(iconButton('取消参数编辑', 'close', cancel));
+            drawer.append(iconButton('取消参数编辑', 'close', discard));
             // ST consumes completion keys on the textarea. Handle remaining editing keys as they bubble.
             drawer.onkeydown = event => {
                 if (event.target !== input || event.isComposing || event.defaultPrevented) return;
@@ -368,7 +374,7 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
         for (const row of rows) {
             const name = attributeName(row.appliedPrefix, row.key.value);
             if (name && !attributes.has(name)) {
-                attributes.set(name, { name, row, common: [], existing: traits(row.read()) });
+                attributes.set(name, { name, row, common: [], existing: traits(row.read()).filter(hasContent) });
             }
         }
         const candidates = new Set();
@@ -377,7 +383,7 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
             const option = attributes.get(full) ?? attributes.get(preset.name)
                 ?? attributes.get(attributeName(prefix, preset.name))
                 ?? { name: preset.name, common: [] };
-            option.common.push(...traits(preset.value));
+            option.common.push(...traits(preset.value).filter(hasContent));
             attributes.set(option.name, option);
             candidates.add(option);
         }
@@ -412,9 +418,9 @@ function rowList(container, initial, presets = [], prefix = '', usePrefix = () =
         for (const row of rows) {
             const name = row.key.value.trim();
             const value = row.read();
-            if (!name && !value) continue;
-            if (!name || /[:：=;；\[\]\r\n]/u.test(maskMacros(name)) || splitTraits(name) === null || !value) {
-                invalid(row.key, !value ? '请至少添加一个参数，或删除此属性。' : '请填写有效的属性名称。');
+            if (!value) continue;
+            if (!name || /[:：=;；\[\]\r\n]/u.test(maskMacros(name)) || splitTraits(name) === null) {
+                invalid(row.key, '请填写有效的属性名称。');
                 return null;
             }
             result.push({ name: attributeName(row.appliedPrefix, name), value });

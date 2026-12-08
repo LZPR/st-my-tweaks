@@ -30,6 +30,7 @@ export function openAttributeWizard(attributes, { unquote, display, displayName,
             if (!parts || /[\[\]]/u.test(maskMacros(raw)) || splitTraits(raw, ';；')?.length !== 1)
                 return report('请配对括号，并避开方括号和顶层分号。');
             if (parts.length > 1) raw = '"' + raw.replaceAll('\\', '\\\\').replaceAll('"', '\\"') + '"';
+            if (!unquote(raw).trim()) return report('请输入参数内容。');
             if (present.has(unquote(raw))) return report('此参数已存在。');
             values.set(unquote(raw), raw);
             selected.add(unquote(raw));
